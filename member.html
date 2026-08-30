@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel - Upload Bukti Kemenangan</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+    body { background-color: #0d0d0d; color: #fff; padding: 20px; }
+    .container { max-width: 600px; margin: 0 auto; }
+    
+    .admin-panel { background: #1a1a1a; border: 1px solid #ff4d4d; border-radius: 8px; padding: 20px; }
+    .admin-panel h2 { color: #ff4d4d; margin-bottom: 15px; font-size: 18px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; margin-bottom: 5px; color: #ccc; }
+    .form-group input, .form-group select { width: 100%; padding: 8px 10px; background: #2a2a2a; border: 1px solid #444; color: #fff; border-radius: 4px; }
+    .btn-submit { background: #ff4d4d; color: #fff; border: none; padding: 12px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; width: 100%; font-size: 14px; }
+    .btn-submit:disabled { background: #555; }
+    
+    .manage-list { margin-top: 30px; }
+    .manage-item { display: flex; align-items: center; justify-content: space-between; background: #222; padding: 10px; border-radius: 6px; margin-bottom: 8px; }
+    .manage-item img { width: 50px; height: 50px; object-fit: cover; border-radius: 4px; }
+    .btn-del { background: red; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="admin-panel">
+      <h2>⚙️ Form Input Data Bukti Kemenangan</h2>
+      <form id="adminForm">
+        <div class="form-group">
+          <label>Tipe Konten</label>
+          <select id="contentType">
+            <option value="banner">Banner Slide Atas (Zoom Otomatis)</option>
+            <option value="card">Card Bukti Kemenangan</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Pilih File Gambar</label>
+          <input type="file" id="imageFile" accept="image/*" required>
+        </div>
+        <div class="form-group">
+          <label>Judul / Tipe Kemenangan</label>
+          <input type="text" id="titleText" placeholder="Contoh: JACKPOT HARIAN 19" required>
+        </div>
+        <div class="form-group">
+          <label>Sub-Judul / Label User</label>
+          <input type="text" id="subText" placeholder="Contoh: USER: MEMBER***" required>
+        </div>
+        <button type="submit" id="submitBtn" class="btn-submit">Upload & Kirim Ke Member</button>
+      </form>
+    </div>
+
+    <!-- LIST KELOLA HAPUS DATA -->
+    <div class="manage-list">
+      <h3 style="color:#ff4d4d; margin-bottom:10px;">Kelola Data Terpasang</h3>
+      <div id="dataList"></div>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      databaseURL: "https://jackpot-sumo-bola-default-rtdb.firebaseio.com"
+    };
+
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    const db = firebase.database();
+
+    // Kompres Gambar Otomatis Sebelum Simpan
+    function compressImage(file, maxWidth, maxHeight, quality, callback) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          let width = img.width, height = img.height;
+          if (width > height) {
+            if (width > maxWidth) { height = Math.round((height * maxWidth) / width); width = maxWidth; }
+          } else {
+            if (height > maxHeight) { width = Math.round((width * maxHeight) / height); height = maxHeight; }
+          }
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          callback(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Handle Form Submit
+    document.getElementById('adminForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const submitBtn = document.getElementById('submitBtn');
+      const type = document.getElementById('contentType').value;
+      const file = document.getElementById('imageFile').files[0];
+      const title = document.getElementById('titleText').value;
+      const sub = document.getElementById('subText').value;
+
+      submitBtn.disabled = true;
+      submitBtn.innerText = "Mengunggah...";
+
+      compressImage(file, 800, 800, 0.7, function(base64) {
+        const path = type === 'banner' ? 'banners' : 'cards';
+        db.ref(path).push().set({ img: base64, title: title, sub: sub }, function(err) {
+          submitBtn.disabled = false;
+          submitBtn.innerText = "Upload & Kirim Ke Member";
+          if (!err) { 
+            alert("Berhasil dikirim ke halaman member!"); 
+            document.getElementById('adminForm').reset(); 
+          } else {
+            alert("Gagal mengunggah: " + err.message);
+          }
+        });
+      });
+    });
+
+    // Menampilkan daftar data terpasang untuk dihapus
+    db.ref().on('value', (snapshot) => {
+      const list = document.getElementById('dataList');
+      list.innerHTML = '';
+      const data = snapshot.val();
+      if (!data) return;
+
+      ['banners', 'cards'].forEach(type => {
+        if (data[type]) {
+          for (let id in data[type]) {
+            const item = data[type][id];
+            list.innerHTML += `
+              <div class="manage-item">
+                <img src="${item.img}">
+                <div>
+                  <strong>[${type.toUpperCase()}]</strong> ${item.title}
+                </div>
+                <button class="btn-del" onclick="deleteData('${type}', '${id}')">Hapus</button>
+              </div>
+            `;
+          }
+        }
+      });
+    });
+
+    function deleteData(type, id) {
+      if (confirm("Hapus konten ini dari halaman member?")) {
+        db.ref(`${type}/${id}`).remove();
+      }
+    }
+  </script>
+</body>
+</html>
